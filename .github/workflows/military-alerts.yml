@@ -1,0 +1,57 @@
+name: military-alerts
+
+on:
+  schedule:
+    - cron: "0 * * * *"   # 매시 정각 (UTC 기준, 1시간마다)
+  workflow_dispatch:       # 손으로 실행해 볼 수 있음
+    inputs:
+      test:
+        description: "테스트 알림 보내기 (지난 7일 문자 중 최대 3건, [테스트] 표시, seen.json 변경 없음)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write          # seen.json 을 저장소에 다시 커밋하기 위해 필요
+
+concurrency:
+  group: military-alerts
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: requests 설치
+        run: pip install requests
+
+      - name: 재난문자 확인
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+          WEBHOOK_AUTH_HEADER: ${{ vars.WEBHOOK_AUTH_HEADER }}
+        run: |
+          if [ "${{ inputs.test }}" = "true" ]; then
+            python check_alerts.py --test --minutes 10080
+          else
+            python check_alerts.py --minutes 90
+          fi
+
+      - name: seen.json 저장
+        if: always()
+        run: |
+          if [ -n "$(git status --porcelain seen.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add seen.json
+            git commit -m "update seen.json [skip ci]"
+            git pull --rebase
+            git push
+          fi
