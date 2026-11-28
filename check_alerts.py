@@ -247,10 +247,22 @@ def post_webhook(payload):
     if secret:
         n, v = auth_header(secret)
         headers[n] = v
-    r = requests.post(url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                      headers=headers, timeout=30)
-    if r.status_code >= 300:
-        raise RuntimeError("웹훅 실패: HTTP %s" % r.status_code)
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    last = None
+    for i, wait in enumerate([0, 2, 5, 10]):  # 즉시 + 최대 3회 재시도
+        if wait:
+            time.sleep(wait)
+        try:
+            r = requests.post(url, data=body, headers=headers, timeout=30)
+            if r.status_code < 300:
+                return
+            last = "HTTP %s" % r.status_code
+            if r.status_code < 500 and r.status_code != 429:
+                break  # 4xx(429 제외)는 재시도해도 같음
+        except requests.RequestException as e:
+            last = type(e).__name__
+        print("웹훅 전송 실패(%s), 재시도 %d" % (last, i + 1))
+    raise RuntimeError("웹훅 실패: %s" % last)
 
 
 # ---------------------------------------------------------------- 메인
