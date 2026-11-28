@@ -2,7 +2,7 @@ name: military-alerts
 
 on:
   schedule:
-    - cron: "0 * * * *"   # 매시 정각 (UTC 기준, 1시간마다)
+    - cron: "*/10 * * * *"   # 10분마다
   workflow_dispatch:       # 손으로 실행해 볼 수 있음
     inputs:
       test:
@@ -41,7 +41,7 @@ jobs:
           if [ "${{ inputs.test }}" = "true" ]; then
             python check_alerts.py --test --minutes 10080
           else
-            python check_alerts.py --minutes 90
+            python check_alerts.py --minutes 30
           fi
 
       - name: seen.json 저장
