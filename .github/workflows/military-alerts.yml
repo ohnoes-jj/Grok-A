@@ -41,7 +41,7 @@ jobs:
           if [ "${{ inputs.test }}" = "true" ]; then
             python check_alerts.py --test --minutes 10080
           else
-            python check_alerts.py --minutes 30
+            python check_alerts.py --minutes 60
           fi
 
       - name: seen.json 저장

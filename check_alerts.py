@@ -86,12 +86,16 @@ def kw_verdict(text):
 
 
 # ---------------------------------------------------------------- 가져오기
+class FetchError(RuntimeError):
+    """국민안전24에 끝내 접속하지 못했을 때."""
+
+
 def http_post(session, data, tries=6):
     """국민안전24 서버가 가끔 TLS 연결을 끊어서 여러 번 재시도한다."""
     last = None
     for i in range(tries):
         try:
-            r = session.post(LIST_URL, data=data, timeout=25,
+            r = session.post(LIST_URL, data=data, timeout=15,
                              headers={"Referer": SOURCE_URL, "User-Agent": UA})
             if r.status_code == 200 and "onSubmit(" in r.text:
                 return r.text
@@ -99,7 +103,7 @@ def http_post(session, data, tries=6):
         except requests.RequestException as e:
             last = type(e).__name__
         time.sleep(2 + 3 * i)
-    raise RuntimeError("국민안전24 접속 실패: %s" % last)
+    raise FetchError("국민안전24 접속 실패: %s" % last)
 
 
 ROW = re.compile(r"<tr\s*>(.*?)</tr>", re.S)
@@ -281,7 +285,13 @@ def main():
         args.ignore_seen = True
     now = datetime.now(KST)
     state = load_state()
-    texts = fetch_recent(args.minutes)
+    try:
+        texts = fetch_recent(args.minutes)
+    except FetchError as e:
+        # 사이트가 잠깐 안 될 때는 실행을 실패로 만들지 않는다.
+        # 다음 실행이 더 넓은 범위(--minutes)를 다시 보므로 놓친 문자를 챙긴다.
+        print("::warning::%s (다음 실행에서 다시 확인)" % e)
+        return 0
     print("가져온 문자: %d건 (최근 %d분)" % (len(texts), args.minutes))
     if args.verbose:
         for t in texts:
